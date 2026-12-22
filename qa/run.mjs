@@ -19,8 +19,8 @@ const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: 
 const firstClose = async (q) => { if (await q.locator("#howto[open]").count()) await q.click("#howto-ok"); if (await q.evaluate(() => !!(window.Core && Core.coach && Core.coach.active()))) { await q.evaluate(() => { Core.coach.leave(); scrollTo(0, 0); }); await q.waitForTimeout(100); } }; // はじめての練習の吹き出しをやめてホームへ（sync-template の migrateFirstQa が足した）
 const G = createRequire(import.meta.url)(path.join(root, "data.js"));
 
-const PINS = "yomi1:52:0:10.19,ko1:20:0:21.11,jun:8.0:12.5.7,ko2:43:2:15.16.11,matsu:1:3.0.2,hange:0:4.3.1,kusare:1:4.3.1,tsugi:38:1:31.51.50;ko1:42:0:8.2,sou:1:3.0,jun:12.0:6.23.4,mae:23.0:20.15.17,ko3:51:0:18.20.8,tsugi:0:0:61.59.54,matsu:2:1.2.3,sho:8:2:6.7.45;ko1:64:1:2.4,yomi1:61:0:23.17,ko2:47:1:7.5.14,mae:2.0:16.6.21,kusare:1:5.3.0,sho:20:2:18.19.29,ko3:47:0:16.2.7,matsu:0:1.3.2";
-const PINQ = "10b612e21745e4bc";
+const PINS = "yomi1:52:0:10.19,ko1:20:0:21.11,jun:8.0:12.5.7,ko2:43:2:15.16.11,matsu:1:3.0.2,hange:0:4.3.1,kusare:1:4.3.1,tsugi:38:1:31.51.50;ko1:42:0:8.2,sou:1:3.0,jun:12.0:6.23.4,mae:23.0:20.15.17,ko3:51:0:18.20.8,tsugi:0:0:61.59.54,matsu:2:1.2.3,sho:8:2:6.7.45;yomi1:60:0:17.22,sou:2:1.3,jun:16.2:9.7.21,ko2:17:0:19.6.15,sho:27:2:28.29.17,kusare:1:3.0.1,matsu:0:0.1.3,ko3:2:2:1.10.22";
+const PINQ = "696a17285091f2eb";
 // ---- 1. 問題の作り方（ブラウザを使わない）----
 // 七十二候の表（ゲームとは別に書いた表。data.js の答えがこれと合うかを見る）
 // 出典：国立天文台 暦計算室「暦Wiki／七十二候」の表（2026-12-07 に読んだ。宝暦暦以降の名称とよみ）。節気|初候|よみ|次候|よみ|末候|よみ
@@ -144,11 +144,25 @@ const SRC_RE = /^https:\/\/eco\.mtk\.nao\.ac\.jp\/koyomi\/wiki\/B5A8C0E12FBCB7BD
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
   check("2か月のうちに12種類が全部出る・前の日と同じ組の日が少ない", cover.size === 12 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-12-07 に作ったもの）
-  const snap = ["2026-12-07", "2026-12-08", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
-  check("過去の日（2026-12-07・12-08・2027-01-01）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
-  const shown = ["2026-12-07", "2026-12-08", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return [P.q, P.opts.join("/"), P.ans, P.grp || ""].join("|"); }).join("\n")).join("\n");
+  const snap = ["2026-12-07", "2026-12-08", "2026-12-25"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
+  check("過去の日（2026-12-07・12-08・2026-12-25）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
+  const shown = ["2026-12-07", "2026-12-08", "2026-12-25"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return [P.q, P.opts.join("/"), P.ans, P.grp || ""].join("|"); }).join("\n")).join("\n");
   const pinq = createHash("sha256").update(shown).digest("hex").slice(0, 16);
   check("過去の日の5問と上級3問の問題文・選び肢の並び・答え・2段目が作ったときのまま", pinq === PINQ, pinq);
+  // 上級が前の日の上級と同じ種類にならない（2026-12-26 から。それまでの日は作ったときのまま。2026-12-22 に上級の38〜56%が前の日と同じ種類だったのを直した）
+  {
+    const FROM = Date.parse("2026-12-26"); let rep = 0, tot = 0, prevK = null; const bad2 = [], seen = new Set();
+    for (let i = -1; i < 365 * 3; i++) {
+      const d = new Date(FROM + i * 864e5).toISOString().slice(0, 10), hk = G.hardTags(d).map((t) => t.split("|")[0]), dk = G.dailyTags(d)[4].split("|")[0];
+      if (hk.length !== 3 || new Set(hk).size !== 3 || hk.includes(dk)) bad2.push(d);
+      if (i >= 0 && prevK) for (const k of hk) { tot++; if (prevK.includes(k)) rep++; }
+      if (i >= 0 && i < 60) { hk.forEach((k) => seen.add(k)); seen.add(dk); }
+      prevK = hk;
+    }
+    check("上級は前の日の上級と同じ種類が15%以下（今日のむずかしいとも別）", rep / tot <= 0.15 && bad2.length === 0, `${(100 * rep / tot).toFixed(1)}%・${bad2.slice(0, 3).join(",")}`);
+    check("上級を変えても、2か月のうちにむずかしい種類が全部出る", G.kindsOf(2).every((k) => seen.has(k)), [...seen].join());
+    check("ずっと先の日（2045-12-30・2100-01-01）でも、深い再帰にならず上級が作れて、前の日の上級と重ならない", ["2045-12-30", "2100-01-01"].every((d) => { const x = G.hardTags(d).map((t) => t.split("|")[0]), y = G.hardTags(new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10)).map((t) => t.split("|")[0]); return x.length === 3 && x.filter((k) => y.includes(k)).length <= 1; }));
+  }
 }
 
 // ---- 2. ファイルの中身 ----
